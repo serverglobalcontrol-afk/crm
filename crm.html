@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InmoECU CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://apis.google.com/js/api.js"></script>
+<style>
+:root{
+  --navy:#1B2A38;
+  --terracotta:#C4602F;
+  --sand:#E8DCC8;
+  --sage:#6B8F71;
+  --bg:#F7F4EF;
+  --ink:#26282B;
+  --line:rgba(27,42,56,0.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:'Inter',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3{font-family:'Fraunces',serif;font-weight:600;letter-spacing:-0.01em}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* --- Skyline divider (signature element: Andes/Chimborazo ridge) --- */
+.skyline{width:100%;height:28px;display:block}
+.skyline path{fill:var(--navy)}
+
+/* --- Layout --- */
+#app{display:none}
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+.sidebar{background:var(--navy);color:var(--sand);padding:28px 18px;display:flex;flex-direction:column;gap:6px}
+.brand{font-family:'Fraunces',serif;font-size:1.4rem;color:#fff;margin-bottom:24px}
+.brand span{color:var(--terracotta)}
+.nav-btn{
+  background:none;border:none;color:var(--sand);text-align:left;
+  padding:10px 12px;border-radius:8px;font-size:0.95rem;cursor:pointer;
+  font-family:'Inter',sans-serif;transition:background .15s;
+}
+.nav-btn:hover{background:rgba(255,255,255,0.08)}
+.nav-btn.active{background:var(--terracotta);color:#fff}
+.main{padding:28px 32px;overflow-x:auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.btn{
+  background:var(--terracotta);color:#fff;border:none;padding:10px 16px;
+  border-radius:8px;cursor:pointer;font-weight:600;font-size:0.9rem;
+}
+.btn.secondary{background:transparent;color:var(--navy);border:1px solid var(--line)}
+.btn:hover{opacity:.9}
+
+/* --- Login screen --- */
+#login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px}
+#login h1{font-size:2.4rem;color:var(--navy)}
+#login p{color:#555;max-width:420px}
+.config-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;max-width:420px;text-align:left}
+.config-box label{font-size:0.8rem;font-weight:600;display:block;margin-bottom:4px;margin-top:10px}
+.config-box input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:0.8rem}
+
+/* --- Kanban --- */
+.board{display:flex;gap:16px;align-items:flex-start}
+.col{background:#fff;border:1px solid var(--line);border-radius:12px;min-width:240px;flex:1;padding:12px}
+.col h3{font-size:0.95rem;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:var(--navy)}
+.count{background:var(--sand);color:var(--navy);font-size:0.75rem;padding:2px 8px;border-radius:20px;font-family:'JetBrains Mono',monospace}
+.card{
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;margin-bottom:8px;cursor:grab;
+}
+.card:active{cursor:grabbing}
+.card .name{font-weight:600;font-size:0.92rem}
+.card .meta{font-size:0.78rem;color:#777;margin-top:2px}
+.card .tag{display:inline-block;margin-top:6px;font-size:0.7rem;background:var(--sage);color:#fff;padding:2px 8px;border-radius:20px}
+.col.dragover{outline:2px dashed var(--terracotta)}
+
+/* --- Lists (contacts/calendar) --- */
+.list-item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.list-item .name{font-weight:600}
+.list-item .meta{font-size:0.8rem;color:#777}
+.search-bar{width:100%;max-width:420px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;font-family:'Inter',sans-serif}
+
+/* --- Modal --- */
+.overlay{display:none;position:fixed;inset:0;background:rgba(27,42,56,0.45);align-items:center;justify-content:center;z-index:50}
+.overlay.show{display:flex}
+.modal{background:#fff;border-radius:14px;padding:24px;width:420px;max-height:85vh;overflow-y:auto}
+.modal label{font-size:0.8rem;font-weight:600;display:block;margin:10px 0 4px}
+.modal input,.modal select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-family:'Inter',sans-serif}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.muted{color:#888;font-size:0.85rem}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN / CONFIG ============ -->
+<div id="login">
+  <h1>Inmo<span style="color:var(--terracotta)">ECU</span> CRM</h1>
+  <p>Pipeline de leads inmobiliarios construido sobre Google Contactos, Calendar y Sheets. Tus datos viven en tu propia cuenta de Google.</p>
+
+  <div class="config-box" id="configBox">
+    <strong>Configuración (una sola vez)</strong>
+    <p class="muted" style="margin-top:6px">Pega aquí tu Client ID y API Key de Google Cloud. Se guardan solo en este navegador.</p>
+    <label>Client ID (OAuth 2.0)</label>
+    <input id="cfgClientId" placeholder="xxxxxxxx.apps.googleusercontent.com">
+    <label>API Key</label>
+    <input id="cfgApiKey" placeholder="AIza...">
+    <button class="btn" style="margin-top:14px;width:100%" onclick="saveConfig()">Guardar y continuar</button>
+  </div>
+
+  <div id="signInArea" style="display:none">
+    <div id="gsiButton"></div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <div class="shell">
+    <div class="sidebar">
+      <div class="brand">Inmo<span>ECU</span></div>
+      <button class="nav-btn active" data-view="pipeline" onclick="switchView('pipeline')">📋 Pipeline</button>
+      <button class="nav-btn" data-view="contactos" onclick="switchView('contactos')">👤 Contactos</button>
+      <button class="nav-btn" data-view="calendario" onclick="switchView('calendario')">📅 Calendario</button>
+      <div style="flex:1"></div>
+      <button class="nav-btn" onclick="signOut()">⎋ Cerrar sesión</button>
+    </div>
+    <div class="main">
+      <svg class="skyline" viewBox="0 0 800 28" preserveAspectRatio="none"><path d="M0,28 L0,18 L60,18 L90,4 L120,18 L180,18 L210,10 L240,18 L320,18 L350,2 L385,18 L460,18 L490,12 L520,18 L600,18 L630,6 L665,18 L740,18 L770,14 L800,18 L800,28 Z"/></svg>
+
+      <div class="topbar">
+        <h2 id="viewTitle">Pipeline de leads</h2>
+        <button class="btn" id="newLeadBtn" onclick="openNewLeadModal()">+ Nuevo lead</button>
+      </div>
+
+      <!-- PIPELINE VIEW -->
+      <div id="view-pipeline" class="board"></div>
+
+      <!-- CONTACTOS VIEW -->
+      <div id="view-contactos" style="display:none">
+        <input class="search-bar" id="contactSearch" placeholder="Buscar en Google Contactos..." oninput="searchContacts(this.value)">
+        <div id="contactResults"></div>
+      </div>
+
+      <!-- CALENDARIO VIEW -->
+      <div id="view-calendario" style="display:none">
+        <div id="eventResults"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: NUEVO LEAD / DETALLE ============ -->
+<div class="overlay" id="leadModal">
+  <div class="modal">
+    <h3 id="modalTitle">Nuevo lead</h3>
+    <input type="hidden" id="leadRowIndex">
+    <label>Nombre</label>
+    <input id="leadName">
+    <label>Teléfono</label>
+    <input id="leadPhone">
+    <label>Email</label>
+    <input id="leadEmail">
+    <label>Propiedad de interés</label>
+    <input id="leadProperty" placeholder="Ej: Casa Av. 9 de Octubre, $85.000">
+    <label>Etapa</label>
+    <select id="leadStage">
+      <option>Nuevo</option>
+      <option>Contactado</option>
+      <option>Visita Programada</option>
+      <option>Negociación</option>
+      <option>Cerrado</option>
+      <option>Perdido</option>
+    </select>
+    <label>Notas</label>
+    <input id="leadNotes">
+
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="closeLeadModal()">Cancelar</button>
+      <button class="btn secondary" id="scheduleVisitBtn" style="display:none" onclick="scheduleVisitForLead()">📅 Programar visita</button>
+      <button class="btn" onclick="saveLead()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   CONFIGURACIÓN
+   ========================================================= */
+const SCOPES = [
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.file'
+].join(' ');
+
+const STAGES = ['Nuevo','Contactado','Visita Programada','Negociación','Cerrado','Perdido'];
+const SHEET_NAME = 'Leads';
+const SPREADSHEET_TITLE = 'InmoECU_CRM_Data';
+
+let CLIENT_ID = localStorage.getItem('crm_client_id') || '';
+let API_KEY = localStorage.getItem('crm_api_key') || '';
+let tokenClient, accessToken, spreadsheetId = localStorage.getItem('crm_sheet_id') || '';
+let leadsCache = []; // {rowIndex, name, phone, email, property, stage, notes, contactResourceName}
+
+function saveConfig(){
+  CLIENT_ID = document.getElementById('cfgClientId').value.trim();
+  API_KEY = document.getElementById('cfgApiKey').value.trim();
+  if(!CLIENT_ID || !API_KEY){ alert('Completa ambos campos.'); return; }
+  localStorage.setItem('crm_client_id', CLIENT_ID);
+  localStorage.setItem('crm_api_key', API_KEY);
+  initGoogle();
+}
+
+window.onload = () => {
+  if(CLIENT_ID && API_KEY){
+    document.getElementById('configBox').style.display='none';
+    initGoogle();
+  }
+};
+
+function initGoogle(){
+  document.getElementById('signInArea').style.display='block';
+  gapi.load('client', async () => {
+    await gapi.client.init({ apiKey: API_KEY });
+    await gapi.client.load('https://sheets.googleapis.com/$discovery/rest?version=v4');
+    await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest');
+    await gapi.client.load('https://people.googleapis.com/$discovery/rest/v1');
+  });
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPES,
+    callback: (resp) => {
+      if(resp.error){ console.error(resp); return; }
+      accessToken = resp.access_token;
+      gapi.client.setToken({access_token: accessToken});
+      onSignedIn();
+    }
+  });
+  document.getElementById('gsiButton').innerHTML =
+    '<button class="btn" style="font-size:1rem;padding:12px 22px" onclick="tokenClient.requestAccessToken()">Iniciar sesión con Google</button>';
+}
+
+function signOut(){
+  google.accounts.oauth2.revoke(accessToken, () => {});
+  document.getElementById('app').style.display='none';
+  document.getElementById('login').style.display='flex';
+}
+
+/* =========================================================
+   ARRANQUE: localizar o crear la hoja de cálculo
+   ========================================================= */
+async function onSignedIn(){
+  document.getElementById('login').style.display='none';
+  document.getElementById('app').style.display='block';
+  if(!spreadsheetId){
+    await findOrCreateSpreadsheet();
+  }
+  await loadLeads();
+  renderPipeline();
+}
+
+async function findOrCreateSpreadsheet(){
+  // Buscar en Drive por nombre
+  const res = await gapi.client.request({
+    path: 'https://www.googleapis.com/drive/v3/files',
+    params: { q: `name='${SPREADSHEET_TITLE}' and trashed=false`, fields:'files(id,name)' }
+  });
+  if(res.result.files && res.result.files.length){
+    spreadsheetId = res.result.files[0].id;
+  } else {
+    const create = await gapi.client.sheets.spreadsheets.create({
+      properties:{title: SPREADSHEET_TITLE},
+      sheets:[
+        {properties:{title:SHEET_NAME}},
+        {properties:{title:'Actividades'}}
+      ]
+    });
+    spreadsheetId = create.result.spreadsheetId;
+    await gapi.client.sheets.spreadsheets.values.update({
+      spreadsheetId, range:`${SHEET_NAME}!A1:H1`, valueInputOption:'RAW',
+      resource:{values:[['Nombre','Teléfono','Email','Propiedad','Etapa','Notas','ContactoID','EventoVisitaID']]}
+    });
+  }
+  localStorage.setItem('crm_sheet_id', spreadsheetId);
+}
+
+/* =========================================================
+   LEADS (Sheets)
+   ========================================================= */
+async function loadLeads(){
+  const res = await gapi.client.sheets.spreadsheets.values.get({
+    spreadsheetId, range:`${SHEET_NAME}!A2:H1000`
+  });
+  const rows = res.result.values || [];
+  leadsCache = rows.map((r,i) => ({
+    rowIndex: i+2,
+    name:r[0]||'', phone:r[1]||'', email:r[2]||'', property:r[3]||'',
+    stage:r[4]||'Nuevo', notes:r[5]||'', contactResourceName:r[6]||'', visitEventId:r[7]||''
+  }));
+}
+
+function renderPipeline(){
+  const board = document.getElementById('view-pipeline');
+  board.innerHTML = '';
+  STAGES.forEach(stage => {
+    const items = leadsCache.filter(l => l.stage === stage);
+    const col = document.createElement('div');
+    col.className='col';
+    col.dataset.stage = stage;
+    col.ondragover = (e)=>{e.preventDefault(); col.classList.add('dragover')};
+    col.ondragleave = ()=> col.classList.remove('dragover');
+    col.ondrop = (e)=> dropLead(e, stage);
+    col.innerHTML = `<h3>${stage} <span class="count">${items.length}</span></h3>`;
+    items.forEach(lead => {
+      const card = document.createElement('div');
+      card.className='card';
+      card.draggable = true;
+      card.ondragstart = (e)=> e.dataTransfer.setData('text/plain', lead.rowIndex);
+      card.onclick = ()=> openLeadModal(lead);
+      card.innerHTML = `<div class="name">${lead.name}</div>
+        <div class="meta">${lead.phone||''}</div>
+        ${lead.property?`<div class="tag">${lead.property}</div>`:''}`;
+      col.appendChild(card);
+    });
+    board.appendChild(col);
+  });
+}
+
+async function dropLead(e, newStage){
+  e.preventDefault();
+  e.currentTarget.classList.remove('dragover');
+  const rowIndex = parseInt(e.dataTransfer.getData('text/plain'));
+  const lead = leadsCache.find(l=>l.rowIndex===rowIndex);
+  if(!lead) return;
+  lead.stage = newStage;
+  await updateLeadRow(lead);
+  renderPipeline();
+}
+
+async function updateLeadRow(lead){
+  await gapi.client.sheets.spreadsheets.values.update({
+    spreadsheetId, range:`${SHEET_NAME}!A${lead.rowIndex}:H${lead.rowIndex}`, valueInputOption:'RAW',
+    resource:{values:[[lead.name,lead.phone,lead.email,lead.property,lead.stage,lead.notes,lead.contactResourceName,lead.visitEventId]]}
+  });
+}
+
+async function appendLeadRow(lead){
+  const res = await gapi.client.sheets.spreadsheets.values.append({
+    spreadsheetId, range:`${SHEET_NAME}!A1:H1`, valueInputOption:'RAW', insertDataOption:'INSERT_ROWS',
+    resource:{values:[[lead.name,lead.phone,lead.email,lead.property,lead.stage,lead.notes,lead.contactResourceName,'']]}
+  });
+  await loadLeads();
+  renderPipeline();
+}
+
+/* =========================================================
+   MODAL: crear / editar lead
+   ========================================================= */
+let editingLead = null;
+
+function openNewLeadModal(){
+  editingLead = null;
+  document.getElementById('modalTitle').textContent = 'Nuevo lead';
+  ['leadName','leadPhone','leadEmail','leadProperty','leadNotes'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('leadStage').value = 'Nuevo';
+  document.getElementById('scheduleVisitBtn').style.display='none';
+  document.getElementById('leadModal').classList.add('show');
+}
+
+function openLeadModal(lead){
+  editingLead = lead;
+  document.getElementById('modalTitle').textContent = 'Editar lead';
+  document.getElementById('leadName').value = lead.name;
+  document.getElementById('leadPhone').value = lead.phone;
+  document.getElementById('leadEmail').value = lead.email;
+  document.getElementById('leadProperty').value = lead.property;
+  document.getElementById('leadStage').value = lead.stage;
+  document.getElementById('leadNotes').value = lead.notes;
+  document.getElementById('scheduleVisitBtn').style.display='inline-block';
+  document.getElementById('leadModal').classList.add('show');
+}
+
+function closeLeadModal(){
+  document.getElementById('leadModal').classList.remove('show');
+}
+
+async function saveLead(){
+  const data = {
+    name: document.getElementById('leadName').value.trim(),
+    phone: document.getElementById('leadPhone').value.trim(),
+    email: document.getElementById('leadEmail').value.trim(),
+    property: document.getElementById('leadProperty').value.trim(),
+    stage: document.getElementById('leadStage').value,
+    notes: document.getElementById('leadNotes').value.trim(),
+  };
+  if(!data.name){ alert('El nombre es obligatorio.'); return; }
+
+  if(editingLead){
+    Object.assign(editingLead, data);
+    await updateLeadRow(editingLead);
+    renderPipeline();
+  } else {
+    data.contactResourceName = '';
+    await appendLeadRow(data);
+  }
+  closeLeadModal();
+}
+
+async function scheduleVisitForLead(){
+  if(!editingLead) return;
+  const dateStr = prompt('Fecha y hora de la visita (YYYY-MM-DDTHH:MM), ej: 2026-07-02T15:00');
+  if(!dateStr) return;
+  const start = new Date(dateStr);
+  const end = new Date(start.getTime() + 60*60000);
+  const event = await gapi.client.calendar.events.insert({
+    calendarId:'primary',
+    resource:{
+      summary:`Visita: ${editingLead.name}`,
+      description:`Propiedad: ${editingLead.property||'-'}\nTel: ${editingLead.phone||'-'}`,
+      start:{dateTime:start.toISOString()},
+      end:{dateTime:end.toISOString()}
+    }
+  });
+  editingLead.visitEventId = event.result.id;
+  editingLead.stage = 'Visita Programada';
+  document.getElementById('leadStage').value = 'Visita Programada';
+  await updateLeadRow(editingLead);
+  renderPipeline();
+  alert('Visita agendada en Google Calendar.');
+}
+
+/* =========================================================
+   VISTA: CONTACTOS (People API)
+   ========================================================= */
+let contactsLoaded = [];
+async function searchContacts(q){
+  const box = document.getElementById('contactResults');
+  if(!q || q.length<2){ box.innerHTML=''; return; }
+  const res = await gapi.client.people.people.searchContacts({
+    query:q, readMask:'names,phoneNumbers,emailAddresses'
+  });
+  const results = res.result.results || [];
+  box.innerHTML = '';
+  results.forEach(r=>{
+    const p = r.person;
+    const name = p.names?.[0]?.displayName || '(Sin nombre)';
+    const phone = p.phoneNumbers?.[0]?.value || '';
+    const email = p.emailAddresses?.[0]?.value || '';
+    const div = document.createElement('div');
+    div.className='list-item';
+    div.innerHTML = `<div><div class="name">${name}</div><div class="meta">${phone} ${email}</div></div>
+      <button class="btn secondary" onclick='convertContactToLead(${JSON.stringify({name,phone,email,resourceName:p.resourceName}).replace(/'/g,"&apos;")})'>Convertir en lead</button>`;
+    box.appendChild(div);
+  });
+  if(!results.length) box.innerHTML = '<p class="muted">Sin resultados.</p>';
+}
+
+async function convertContactToLead(c){
+  await appendLeadRow({name:c.name, phone:c.phone, email:c.email, property:'', stage:'Nuevo', notes:'', contactResourceName:c.resourceName});
+  switchView('pipeline');
+  alert(`${c.name} agregado al pipeline como Nuevo lead.`);
+}
+
+/* =========================================================
+   VISTA: CALENDARIO
+   ========================================================= */
+async function loadEvents(){
+  const box = document.getElementById('eventResults');
+  box.innerHTML = '<p class="muted">Cargando...</p>';
+  const res = await gapi.client.calendar.events.list({
+    calendarId:'primary', timeMin:(new Date()).toISOString(),
+    maxResults:25, singleEvents:true, orderBy:'startTime'
+  });
+  const events = res.result.items || [];
+  box.innerHTML = '';
+  if(!events.length){ box.innerHTML = '<p class="muted">No hay próximas visitas o eventos.</p>'; return; }
+  events.forEach(ev=>{
+    const when = ev.start.dateTime ? new Date(ev.start.dateTime).toLocaleString('es-EC') : ev.start.date;
+    const div = document.createElement('div');
+    div.className='list-item';
+    div.innerHTML = `<div><div class="name">${ev.summary||'(Sin título)'}</div><div class="meta mono">${when}</div></div>`;
+    box.appendChild(div);
+  });
+}
+
+/* =========================================================
+   NAVEGACIÓN
+   ========================================================= */
+function switchView(view){
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector(`.nav-btn[data-view="${view}"]`).classList.add('active');
+  ['pipeline','contactos','calendario'].forEach(v=>{
+    document.getElementById('view-'+v).style.display = (v===view)?(v==='pipeline'?'flex':'block'):'none';
+  });
+  document.getElementById('newLeadBtn').style.display = view==='pipeline' ? 'inline-block':'none';
+  const titles = {pipeline:'Pipeline de leads', contactos:'Contactos de Google', calendario:'Próximas visitas (Google Calendar)'};
+  document.getElementById('viewTitle').textContent = titles[view];
+  if(view==='calendario') loadEvents();
+}
+</script>
+</body>
+</html>
